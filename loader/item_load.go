@@ -21,16 +21,17 @@ func LoadItemFile(path string) (ItemInfo, error) {
 	}
 
 	return ItemInfo{
-		ID:             file.ItemID,
-		MaxStackSize:   file.Data.MaxStackSize,
-		TranslationKey: file.Data.TranslationKey,
-		Rarity:         file.Data.Rarity,
-		Fireproof:      file.Data.Fireproof,
-		UseAnimation:   file.Data.UseAnimation,
-		Tags:           append([]string(nil), file.Data.Tags...),
-		Components:     file.Data.Components,
-		IsWeapon:       file.Data.IsWeapon,
-		IsFood:         file.Data.IsFood,
+		ID:                file.ItemID,
+		MaxStackSize:      file.Data.MaxStackSize,
+		TranslationKey:    file.Data.TranslationKey,
+		Rarity:            file.Data.Rarity,
+		Fireproof:         file.Data.Fireproof,
+		UseAnimation:      file.Data.UseAnimation,
+		Tags:              append([]string(nil), file.Data.Tags...),
+		Components:        file.Data.Components,
+		DefaultComponents: file.Data.DefaultComponents,
+		IsWeapon:          file.Data.IsWeapon,
+		IsFood:            file.Data.IsFood,
 	}, nil
 }
 

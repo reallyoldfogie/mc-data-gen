@@ -9,12 +9,12 @@ type FoodComponent struct {
 
 // ItemComponents represents all components of an item
 type ItemComponents struct {
-	MaxDamage      *int            `json:"max_damage,omitempty"`
-	MaxDamageStack *int            `json:"max_damage_stack,omitempty"`
-	Damage         *int            `json:"damage,omitempty"`
-	Enchantments   []any           `json:"enchantments,omitempty"`
-	IsTool         *bool           `json:"is_tool,omitempty"`
-	Food           *FoodComponent  `json:"food,omitempty"`
+	MaxDamage      *int           `json:"max_damage,omitempty"`
+	MaxDamageStack *int           `json:"max_damage_stack,omitempty"`
+	Damage         *int           `json:"damage,omitempty"`
+	Enchantments   []any          `json:"enchantments,omitempty"`
+	IsTool         *bool          `json:"is_tool,omitempty"`
+	Food           *FoodComponent `json:"food,omitempty"`
 }
 
 // ItemRecord represents a single item entry from items.json
@@ -27,8 +27,11 @@ type ItemRecord struct {
 	UseAnimation   string         `json:"use_animation"`
 	Tags           []string       `json:"tags"`
 	Components     ItemComponents `json:"components"`
-	IsWeapon       bool           `json:"is_weapon"`
-	IsFood         bool           `json:"is_food"`
+	// DefaultComponents is every default data component as the game's
+	// codecs serialize it; see Components.
+	DefaultComponents Components `json:"default_components,omitempty"`
+	IsWeapon          bool       `json:"is_weapon"`
+	IsFood            bool       `json:"is_food"`
 }
 
 // ItemRecordSlim is used in per-item files (no ID)
@@ -40,13 +43,16 @@ type ItemRecordSlim struct {
 	UseAnimation   string         `json:"use_animation"`
 	Tags           []string       `json:"tags"`
 	Components     ItemComponents `json:"components"`
-	IsWeapon       bool           `json:"is_weapon"`
-	IsFood         bool           `json:"is_food"`
+	// DefaultComponents is every default data component as the game's
+	// codecs serialize it; see Components.
+	DefaultComponents Components `json:"default_components,omitempty"`
+	IsWeapon          bool       `json:"is_weapon"`
+	IsFood            bool       `json:"is_food"`
 }
 
 // ItemFile is the per-item file format
 type ItemFile struct {
-	ItemID string        `json:"item_id"`
+	ItemID string         `json:"item_id"`
 	Data   ItemRecordSlim `json:"data"`
 }
 
@@ -60,6 +66,8 @@ type ItemInfo struct {
 	UseAnimation   string
 	Tags           []string
 	Components     ItemComponents
-	IsWeapon       bool
-	IsFood         bool
+	// DefaultComponents: see ItemRecord.DefaultComponents.
+	DefaultComponents Components
+	IsWeapon          bool
+	IsFood            bool
 }
