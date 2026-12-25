@@ -3,6 +3,9 @@ package com.example.dataexporter;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.JsonOps;
 import com.google.gson.JsonObject;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -10,7 +13,14 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.ShapeContext;
+import net.minecraft.component.Component;
 import net.minecraft.component.ComponentType;
+import net.minecraft.component.type.AttributeModifiersComponent;
+import net.minecraft.enchantment.Enchantment;
+import net.minecraft.registry.Registry;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.RegistryOps;
+import net.minecraft.registry.tag.EnchantmentTags;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityPose;
@@ -83,6 +93,7 @@ public class DataExporterMod implements ModInitializer {
             try {
                 dumpAllBlockStates(server);
                 dumpItems(server);
+                dumpEnchantments(server);
                 dumpEntities(server);
                 dumpPoses(server);
             } catch (IOException e) {
@@ -493,24 +504,12 @@ public class DataExporterMod implements ModInitializer {
             info.put("rarity", rarity.name());
         }
 
-        // var fireResistant = stack.get(DataComponentTypes.FIRE_RESISTANT);
-        // if (fireResistant != null) {
-        // info.put("fireproof", true);
-        // }
-
-        var field = hasField("FIRE_RESISTANT", DataComponentTypes.class);
-        if (field != null) {
-            @SuppressWarnings("unchecked")
-            ComponentType<Unit> dcType = (ComponentType<Unit>) field.get(null);
-            var fireResistant = stack.get(dcType);
-            if (fireResistant != null) {
-                info.put("fireproof", true);
-            } else {
-                info.put("fireproof", false);
-            }
-        } else {
-            info.put("fireproof", false);
-        }
+        // Every default component, serialized by its own codec (the same
+        // JSON shape as /give and item modifiers), so per-version component
+        // changes (tool rules, attribute_modifiers, equippable, ...) come
+        // through without per-field code here.
+        JsonObject defaultComponents = serializeDefaultComponents(stack, server);
+        info.put("fireproof", isFireproof(defaultComponents));
 
         info.put("use_animation", item.getUseAction(stack).name());
 
@@ -519,6 +518,7 @@ public class DataExporterMod implements ModInitializer {
 
         info.put("tags", tags);
         info.put("components", itemComponents);
+        info.put("default_components", defaultComponents);
 
         info.put("is_weapon", isWeapon(tags, itemComponents));
         info.put("is_food", isFood(itemComponents));
@@ -526,15 +526,106 @@ public class DataExporterMod implements ModInitializer {
         return info;
     }
 
-    private Field hasField(String fieldName, Object obj) {
+    private JsonObject serializeDefaultComponents(ItemStack stack, MinecraftServer server) {
+        RegistryOps<JsonElement> ops = RegistryOps.of(JsonOps.INSTANCE, server.getRegistryManager());
+        TreeMap<String, JsonElement> sorted = new TreeMap<>();
+        for (Component<?> component : stack.getComponents()) {
+            JsonElement encoded = encodeComponent(component, ops);
+            if (encoded == null) {
+                continue; // transient component (no codec): never sent or saved
+            }
+            Identifier typeId = Registries.DATA_COMPONENT_TYPE.getId(component.type());
+            sorted.put(typeId == null ? component.type().toString() : typeId.toString(), encoded);
+        }
+        addLegacyItemAttributeModifiers(stack, ops, sorted);
+        JsonObject out = new JsonObject();
+        sorted.forEach(out::add);
+        return out;
+    }
+
+    // 1.21.1 only: ArmorItem (and any other override) keeps its modifiers
+    // in Item.getAttributeModifiers(), not in the default component, and
+    // ItemStack.applyAttributeModifiers falls back to it whenever the
+    // component is empty. Export what the game actually applies. The
+    // method was removed in 1.21.2 (everything moved into components), so
+    // it is looked up reflectively - this template compiles against every
+    // 1.21.x version.
+    private void addLegacyItemAttributeModifiers(ItemStack stack, RegistryOps<JsonElement> ops, TreeMap<String, JsonElement> sorted) {
+        AttributeModifiersComponent current = stack.get(DataComponentTypes.ATTRIBUTE_MODIFIERS);
+        if (current != null && !current.modifiers().isEmpty()) {
+            return;
+        }
+        java.lang.reflect.Method legacy;
         try {
-            Field field = obj.getClass().getDeclaredField("fieldName");
-            // Field exists
-            return field;
-        } catch (NoSuchFieldException e) {
-            // Field does not exist
+            legacy = stack.getItem().getClass().getMethod("getAttributeModifiers");
+        } catch (NoSuchMethodException e) {
+            return; // 1.21.2+
+        }
+        try {
+            Object value = legacy.invoke(stack.getItem());
+            if (!(value instanceof AttributeModifiersComponent legacyModifiers) || legacyModifiers.modifiers().isEmpty()) {
+                return;
+            }
+            AttributeModifiersComponent.CODEC.encodeStart(ops, legacyModifiers)
+                    .resultOrPartial(err -> LOGGER.warn("[DataExporter] encoding legacy attribute modifiers for {}: {}", stack.getItem(), err))
+                    .ifPresent(json -> sorted.put("minecraft:attribute_modifiers", json));
+        } catch (ReflectiveOperationException e) {
+            LOGGER.warn("[DataExporter] reading legacy attribute modifiers for {}: {}", stack.getItem(), e.toString());
+        }
+    }
+
+    private static <T> JsonElement encodeComponent(Component<T> component, RegistryOps<JsonElement> ops) {
+        Codec<T> codec = component.type().getCodec();
+        if (codec == null) {
             return null;
         }
+        return codec.encodeStart(ops, component.value())
+                .resultOrPartial(err -> LOGGER.warn("[DataExporter] encoding component {}: {}", component.type(), err))
+                .orElse(null);
+    }
+
+    // 1.21.1 marks fire-immune items with the unit component
+    // minecraft:fire_resistant; 1.21.2+ replaced it with
+    // minecraft:damage_resistant {types: "#minecraft:is_fire"}.
+    static boolean isFireproof(JsonObject components) {
+        if (components.has("minecraft:fire_resistant")) {
+            return true;
+        }
+        JsonElement dr = components.get("minecraft:damage_resistant");
+        if (dr == null || !dr.isJsonObject()) {
+            return false;
+        }
+        JsonElement types = dr.getAsJsonObject().get("types");
+        return types != null && types.isJsonPrimitive() && types.getAsString().equals("#minecraft:is_fire");
+    }
+
+    private void dumpEnchantments(MinecraftServer server) throws IOException {
+        Path outFile = server.getRunDirectory().resolve("data").resolve("enchantments.json");
+        Files.createDirectories(outFile.getParent());
+        Registry<Enchantment> registry = server.getRegistryManager().getOptional(RegistryKeys.ENCHANTMENT)
+                .orElseThrow(() -> new IllegalStateException("no enchantment registry"));
+        RegistryOps<JsonElement> ops = RegistryOps.of(JsonOps.INSTANCE, server.getRegistryManager());
+
+        List<Map<String, Object>> all = new ArrayList<>();
+        registry.streamEntries().forEach(entry -> {
+            Map<String, Object> info = new LinkedHashMap<>();
+            info.put("id", entry.registryKey().getValue().toString());
+            info.put("max_level", entry.value().getMaxLevel());
+            info.put("is_curse", entry.isIn(EnchantmentTags.CURSE));
+            List<String> tags = new ArrayList<>();
+            entry.streamTags().forEach(tag -> tags.add(tag.id().toString()));
+            Collections.sort(tags);
+            info.put("tags", tags);
+            info.put("definition", Enchantment.CODEC.encodeStart(ops, entry.value())
+                    .resultOrPartial(err -> LOGGER.warn("[DataExporter] encoding enchantment {}: {}", entry.registryKey().getValue(), err))
+                    .orElse(null));
+            all.add(info);
+        });
+        all.sort(Comparator.comparing(e -> e.get("id").toString()));
+        try (var writer = new OutputStreamWriter(Files.newOutputStream(outFile), StandardCharsets.UTF_8)) {
+            GSON.toJson(all, writer);
+        }
+        LOGGER.info("[DataExporter] Finished writing {} enchantments", all.size());
     }
 
     private List<String> getItemTags(Item item) {

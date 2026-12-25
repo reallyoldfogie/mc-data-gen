@@ -22,6 +22,48 @@
       "max_damage_stack": 165,
       "damage": 0
     },
+    "default_components": {
+      "minecraft:attribute_modifiers": [
+        {
+          "type": "minecraft:armor",
+          "id": "minecraft:armor.leggings",
+          "amount": 3.0,
+          "operation": "add_value",
+          "slot": "legs"
+        },
+        {
+          "type": "minecraft:armor_toughness",
+          "id": "minecraft:armor.leggings",
+          "amount": 0.0,
+          "operation": "add_value",
+          "slot": "legs"
+        }
+      ],
+      "minecraft:break_sound": "minecraft:entity.item.break",
+      "minecraft:damage": 0,
+      "minecraft:enchantable": {
+        "value": 8
+      },
+      "minecraft:enchantments": {},
+      "minecraft:equippable": {
+        "asset_id": "minecraft:copper",
+        "slot": "legs",
+        "equip_sound": "minecraft:item.armor.equip_copper"
+      },
+      "minecraft:item_model": "minecraft:copper_leggings",
+      "minecraft:item_name": {
+        "translate": "item.minecraft.copper_leggings"
+      },
+      "minecraft:lore": [],
+      "minecraft:max_damage": 165,
+      "minecraft:max_stack_size": 1,
+      "minecraft:rarity": "common",
+      "minecraft:repair_cost": 0,
+      "minecraft:repairable": {
+        "items": "#minecraft:repairs_copper_armor"
+      },
+      "minecraft:tooltip_display": {}
+    },
     "is_weapon": false,
     "is_food": false
   }

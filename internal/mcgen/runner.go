@@ -114,12 +114,12 @@ func PrepareProject(templateDir, projectDir string, meta *FabricMeta) error {
 // updateLoomVersion replaces the Loom version in build.gradle
 func updateLoomVersion(projectDir, loomVersion string) error {
 	buildGradlePath := filepath.Join(projectDir, "build.gradle")
-	
+
 	data, err := os.ReadFile(buildGradlePath)
 	if err != nil {
 		return fmt.Errorf("read build.gradle: %w", err)
 	}
-	
+
 	// Replace the Loom version line
 	content := string(data)
 	content = strings.ReplaceAll(content,
@@ -128,11 +128,11 @@ func updateLoomVersion(projectDir, loomVersion string) error {
 	content = strings.ReplaceAll(content,
 		`id "fabric-loom" version "1.14-SNAPSHOT"`,
 		`id "fabric-loom" version "`+loomVersion+`"`)
-	
+
 	if err := os.WriteFile(buildGradlePath, []byte(content), 0o644); err != nil {
 		return fmt.Errorf("write build.gradle: %w", err)
 	}
-	
+
 	return nil
 }
 
@@ -170,17 +170,21 @@ func CollectOutput(projectDir, generatorOutputRel, outputRoot, version string) e
 		return fmt.Errorf("collectBlocks: %w", err)
 	}
 
-		if err := collectItems(src, outputRoot, version); err != nil {
-			return fmt.Errorf("collectItems: %w", err)
-		}
+	if err := collectItems(src, outputRoot, version); err != nil {
+		return fmt.Errorf("collectItems: %w", err)
+	}
 
-		if err := collectEntities(src, outputRoot, version); err != nil {
-			return fmt.Errorf("collectEntities: %w", err)
-		}
+	if err := collectEntities(src, outputRoot, version); err != nil {
+		return fmt.Errorf("collectEntities: %w", err)
+	}
 
-		if err := collectPoses(src, outputRoot, version); err != nil {
-			return fmt.Errorf("collectPoses: %w", err)
-		}
+	if err := collectPoses(src, outputRoot, version); err != nil {
+		return fmt.Errorf("collectPoses: %w", err)
+	}
+
+	if err := collectEnchantments(src, outputRoot, version); err != nil {
+		return fmt.Errorf("collectEnchantments: %w", err)
+	}
 
 	return nil
 }
@@ -227,7 +231,7 @@ func findSourcesJar(loomCacheDir string) (string, error) {
 		if info.IsDir() {
 			return nil
 		}
-		
+
 		// Look for -sources.jar files in the cache
 		if strings.HasSuffix(path, "-sources.jar") {
 			// Prefer minecraft-merged or minecraft-project sources
@@ -376,6 +380,39 @@ func collectPoses(src, outputRoot, version string) error {
 	return nil
 }
 
+// collectEnchantments validates the enchantment registry dump and writes
+// it, re-indented, to data/<version>/enchantments.json (one file - the
+// registry is ~40 entries).
+func collectEnchantments(src, outputRoot, version string) error {
+	in := filepath.Join(src, "enchantments.json")
+	data, err := os.ReadFile(in)
+	if err != nil {
+		return fmt.Errorf("generator output (enchantments.json) not found at %s: %w", src, err)
+	}
+	var records []loader.EnchantmentRecord
+	if err := json.Unmarshal(data, &records); err != nil {
+		return fmt.Errorf("unmarshal %s: %w", in, err)
+	}
+	if len(records) == 0 {
+		return fmt.Errorf("%s: no enchantments", in)
+	}
+	for _, r := range records {
+		if _, err := r.ParseDefinition(); err != nil {
+			return err
+		}
+	}
+	sort.Slice(records, func(i, j int) bool { return records[i].ID < records[j].ID })
+	buf, err := json.MarshalIndent(records, "", "  ")
+	if err != nil {
+		return err
+	}
+	versionDir := filepath.Join(outputRoot, version)
+	if err := os.MkdirAll(versionDir, 0o755); err != nil {
+		return fmt.Errorf("create version dir: %w", err)
+	}
+	return os.WriteFile(filepath.Join(versionDir, "enchantments.json"), buf, 0o644)
+}
+
 func shardFile(inputPath, outRoot string) error {
 	data, err := os.ReadFile(inputPath)
 	if err != nil {
@@ -474,15 +511,16 @@ func shardItems(inputPath, outRoot string) error {
 	byItem := make(map[string]loader.ItemRecordSlim)
 	for _, r := range records {
 		slim := loader.ItemRecordSlim{
-			MaxStackSize:   r.MaxStackSize,
-			TranslationKey: r.TranslationKey,
-			Rarity:         r.Rarity,
-			Fireproof:      r.Fireproof,
-			UseAnimation:   r.UseAnimation,
-			Tags:           r.Tags,
-			Components:     r.Components,
-			IsWeapon:       r.IsWeapon,
-			IsFood:         r.IsFood,
+			MaxStackSize:      r.MaxStackSize,
+			TranslationKey:    r.TranslationKey,
+			Rarity:            r.Rarity,
+			Fireproof:         r.Fireproof,
+			UseAnimation:      r.UseAnimation,
+			Tags:              r.Tags,
+			Components:        r.Components,
+			DefaultComponents: r.DefaultComponents,
+			IsWeapon:          r.IsWeapon,
+			IsFood:            r.IsFood,
 		}
 		byItem[r.ID] = slim
 	}

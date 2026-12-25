@@ -24,6 +24,48 @@
       "max_damage_stack": 91,
       "damage": 0
     },
+    "default_components": {
+      "minecraft:attribute_modifiers": {
+        "modifiers": [
+          {
+            "type": "minecraft:armor",
+            "id": "minecraft:armor.boots",
+            "amount": 1.0,
+            "operation": "add_value",
+            "slot": "feet"
+          },
+          {
+            "type": "minecraft:armor_toughness",
+            "id": "minecraft:armor.boots",
+            "amount": 0.0,
+            "operation": "add_value",
+            "slot": "feet"
+          }
+        ]
+      },
+      "minecraft:damage": 0,
+      "minecraft:enchantable": {
+        "value": 25
+      },
+      "minecraft:enchantments": {
+        "levels": {}
+      },
+      "minecraft:equippable": {
+        "slot": "feet",
+        "equip_sound": "minecraft:item.armor.equip_gold",
+        "model": "minecraft:gold"
+      },
+      "minecraft:item_model": "minecraft:golden_boots",
+      "minecraft:item_name": "{\"translate\":\"item.minecraft.golden_boots\"}",
+      "minecraft:lore": [],
+      "minecraft:max_damage": 91,
+      "minecraft:max_stack_size": 1,
+      "minecraft:rarity": "common",
+      "minecraft:repair_cost": 0,
+      "minecraft:repairable": {
+        "items": "#minecraft:repairs_gold_armor"
+      }
+    },
     "is_weapon": false,
     "is_food": false
   }

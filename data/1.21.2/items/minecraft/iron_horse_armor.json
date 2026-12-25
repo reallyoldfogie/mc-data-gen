@@ -8,6 +8,42 @@
     "use_animation": "NONE",
     "tags": [],
     "components": {},
+    "default_components": {
+      "minecraft:attribute_modifiers": {
+        "modifiers": [
+          {
+            "type": "minecraft:armor",
+            "id": "minecraft:armor.body",
+            "amount": 5.0,
+            "operation": "add_value",
+            "slot": "body"
+          },
+          {
+            "type": "minecraft:armor_toughness",
+            "id": "minecraft:armor.body",
+            "amount": 0.0,
+            "operation": "add_value",
+            "slot": "body"
+          }
+        ]
+      },
+      "minecraft:enchantments": {
+        "levels": {}
+      },
+      "minecraft:equippable": {
+        "allowed_entities": "minecraft:horse",
+        "damage_on_hurt": false,
+        "slot": "body",
+        "equip_sound": "minecraft:entity.horse.armor",
+        "model": "minecraft:iron"
+      },
+      "minecraft:item_model": "minecraft:iron_horse_armor",
+      "minecraft:item_name": "{\"translate\":\"item.minecraft.iron_horse_armor\"}",
+      "minecraft:lore": [],
+      "minecraft:max_stack_size": 1,
+      "minecraft:rarity": "common",
+      "minecraft:repair_cost": 0
+    },
     "is_weapon": false,
     "is_food": false
   }
